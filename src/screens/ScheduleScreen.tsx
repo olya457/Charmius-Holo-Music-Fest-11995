@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Image, Switch, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootParams } from '../navigation/types';
 import { shows } from '../data';
@@ -14,7 +14,7 @@ import {
 import { useFestivalClock } from '../hooks/useFestivalClock';
 import { Button, Filters, Page, RoundButton, Section } from '../components/ui';
 import { Grid } from '../components/Responsive';
-import { styles as s } from '../theme';
+import { colors, styles as s } from '../theme';
 export function ScheduleScreen({
   navigation,
 }: NativeStackScreenProps<RootParams, 'Schedule'>) {
@@ -29,13 +29,23 @@ export function ScheduleScreen({
       )?.label ?? programmeMonths[0].label,
   );
   const [category, setCategory] = useState('All Shows');
+  const [query, setQuery] = useState('');
+  const [upcomingOnly, setUpcomingOnly] = useState(false);
+  const search = query.trim().toLocaleLowerCase();
   const monthId = programmeMonths.find(item => item.label === month)!.id;
-  const entries = performances.filter(
-    item =>
+  const entries = performances.filter(item => {
+    const show = shows.find(value => value.id === item.showId);
+    return (
       item.date.startsWith(monthId) &&
       (category === 'All Shows' ||
-        shows.find(show => show.id === item.showId)?.category === category),
-  );
+        show?.category === category) &&
+      (!upcomingOnly || isUpcoming(item, now)) &&
+      (!search ||
+        `${show?.title} ${show?.venue} ${show?.category}`
+          .toLocaleLowerCase()
+          .includes(search))
+    );
+  });
   const dates = [...new Set(entries.map(item => item.date))];
   return (
     <Page>
@@ -66,7 +76,45 @@ export function ScheduleScreen({
         selected={category}
         onSelect={setCategory}
       />
-      <Text style={s.small}>{entries.length} performances this month</Text>
+      <TextInput
+        accessibilityLabel="Search performances by title, venue or category"
+        placeholder="Search shows or venues"
+        placeholderTextColor={colors.muted}
+        value={query}
+        onChangeText={setQuery}
+        autoCorrect={false}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        style={[s.card, s.text, { padding: 16 }]}
+      />
+      <View style={s.between}>
+        <Text style={s.text}>Upcoming performances only</Text>
+        <Switch
+          accessibilityLabel="Upcoming performances only"
+          value={upcomingOnly}
+          onValueChange={setUpcomingOnly}
+          trackColor={{ true: colors.purple, false: colors.border }}
+        />
+      </View>
+      <Text style={s.small} accessibilityLiveRegion="polite">
+        {entries.length} matching performances this month
+      </Text>
+      {entries.length === 0 && (
+        <Text style={s.muted}>
+          No performances match your filters. Try another search or month.
+        </Text>
+      )}
+      {(query.length > 0 || upcomingOnly || category !== 'All Shows') && (
+        <Button
+          outline
+          title="Reset Filters"
+          onPress={() => {
+            setQuery('');
+            setUpcomingOnly(false);
+            setCategory('All Shows');
+          }}
+        />
+      )}
       {dates.map(date => (
         <Section key={date} title={formatPerformanceDate(date)}>
           <Grid>
